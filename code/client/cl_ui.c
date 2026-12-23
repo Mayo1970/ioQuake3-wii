@@ -1111,8 +1111,8 @@ void CL_InitUI( void ) {
 
 	// load the dll or bytecode
 	interpret = Cvar_VariableValue("vm_ui");
-#ifdef WII_NATIVE_TA
-	// The linked-in ui replaces a stock missionpack ui.qvm on pure servers too.
+#ifdef WII_NATIVE_MODULES
+	// The linked-in ui replaces a stock ui.qvm on pure servers too.
 	if(cl_connectedToPureServer && !(interpret == VMI_NATIVE &&
 		Sys_WiiUseBuiltinModule("ui") && FS_WiiStockVM("ui")))
 #else

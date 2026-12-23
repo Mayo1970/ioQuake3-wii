@@ -753,8 +753,8 @@ void CL_InitCGame( void ) {
 
 	// load the dll or bytecode
 	interpret = Cvar_VariableValue("vm_cgame");
-#ifdef WII_NATIVE_TA
-	// The linked-in cgame replaces a stock missionpack cgame.qvm on pure servers too.
+#ifdef WII_NATIVE_MODULES
+	// The linked-in cgame replaces a stock cgame.qvm on pure servers too.
 	if(cl_connectedToPureServer && !(interpret == VMI_NATIVE &&
 		Sys_WiiUseBuiltinModule("cgame") && FS_WiiStockVM("cgame")))
 #else

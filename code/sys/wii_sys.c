@@ -123,8 +123,8 @@ void *Sys_LoadDll(const char *name,
     return NULL;
 }
 
-/* TA links real game modules; wii_modules.c owns both DLL hooks there. */
-#if !defined(WII_NATIVE_TA)
+/* With native modules, wii_modules.c owns both DLL hooks. */
+#if !defined(WII_NATIVE_MODULES)
 void Sys_UnloadDll(void *dllHandle)
 {
     (void)dllHandle;
@@ -330,7 +330,7 @@ char *Sys_SteamPath(void)             { return ""; }
 char *Sys_GogPath(void)               { return ""; }
 char *Sys_MicrosoftStorePath(void)    { return ""; }
 
-#if !defined(WII_NATIVE_TA)
+#if !defined(WII_NATIVE_MODULES)
 void *QDECL Sys_LoadGameDll(const char *name, vmMainProc *ep,
                               intptr_t (*sc)(intptr_t,...))
 { (void)name;(void)ep;(void)sc; return NULL; }
@@ -712,6 +712,13 @@ static u32   mem2_left = 0;
 /* zone(8)+sound(6)+overhead(4), plus 9 for the ~8.4 MB of linked-in modules that left
    arena1; the hunk no longer holds the ~12 MB of TA QVM data/code. */
 #define SBRK_RESERVE     ((18u + 9u) * 1024u * 1024u)
+#elif defined(STANDALONEOA)
+/* 33 - 7 MB: gives sbrk back the ~6.5 MB of MEM1 the modules took. No JIT, so the hunk
+   takes all 26 MB; the 64 KB cover the alignment padding of its calloc. */
+#define MEM2_BUMP_SIZE   (26u * 1024u * 1024u + 64u * 1024u)
+#elif defined(WII_NATIVE_MODULES)
+/* 33 - 4 MB: gives sbrk back the ~3.9 MB of MEM1 the modules took. */
+#define MEM2_BUMP_SIZE   (29u * 1024u * 1024u)
 #else
 #define MEM2_BUMP_SIZE   (33u * 1024u * 1024u)
 #endif
@@ -725,7 +732,7 @@ u32 Wii_MEM2_Init(void)
     u32 bump  = (total > SBRK_RESERVE) ? total - SBRK_RESERVE : 0;
     if (bump > MEM2_BUMP_MAX) bump = MEM2_BUMP_MAX;
 #else
-    /* Fixed 33 MB - don't unify onto TA's SBRK_RESERVE formula, it broke
+    /* Fixed size - don't unify onto TA's SBRK_RESERVE formula, it broke
        CLASSIC on real HW (its embedded zpack eats memory before this runs). */
     u32 bump  = (total >= MEM2_BUMP_SIZE) ? MEM2_BUMP_SIZE : total;
 #endif

@@ -656,7 +656,7 @@ qboolean FS_FileExists_HomeData( const char *file );
 qboolean FS_CreatePath (const char *OSPath);
 
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll);
-#ifdef WII_NATIVE_TA
+#ifdef WII_NATIVE_MODULES
 qboolean FS_WiiStockVM(const char *name);
 qboolean Sys_WiiUseBuiltinModule(const char *name);
 #endif

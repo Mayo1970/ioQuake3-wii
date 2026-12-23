@@ -1,25 +1,5 @@
-# ioquake3-wii Makefile
-#
-# Convenience targets:
-#   make dol              - Q3A release          → build/boot.dol
-#   make oa               - Open Arena release   → build_oa/boot.dol
-#   make ta               - Team Arena release   → build_ta/boot.dol
-#   make modsel           - Mod-select release   → build_modsel/boot.dol
-#   make debug            - Q3A debug            → build/boot.dol
-#   make oa-debug         - OA debug             → build_oa/boot.dol
-#   make ta-debug         - TA debug             → build_ta/boot.dol
-#   make all-flavors      - Q3A + OA + TA release
-#   make clean            - Clean all build dirs
-#
-# Video mode (480p-ish default / 240p NTSC / 264p PAL) is chosen at BOOT via a
-# d-pad prompt (UP/LEFT/RIGHT, 10s timeout → default) - all three modes are
-# built into every DOL, see Wii_VideoModeBootPrompt() in code/sys/wii_main.c.
-#
-# Renderer backend: native GX is the default. Legacy OpenGX escape hatch:
-#   make WII_OPENGX=1 dol  (run `make clean` first when switching backends —
-#   enforced by a stamp file in the build dir).
-#
-# Build from devkitPro MSYS2 shell only (sets DEVKITPRO / DEVKITPPC / PATH).
+# make dol | oa | ta | classic | modsel | all-flavors | clean; debug or <flavor>-debug for logs.
+# Run from the devkitPro MSYS2 shell, which sets DEVKITPRO, DEVKITPPC and PATH.
 ifeq ($(strip $(DEVKITPRO)),)
   $(error "Set DEVKITPRO in your environment. export DEVKITPRO=/opt/devkitpro")
 endif
@@ -79,44 +59,38 @@ _MODSEL  ?= 0
 _DEBUG   ?= 0
 # Optional: boot directly into a mod. e.g. make WII_FSGAME=missionpack dol
 WII_FSGAME ?=
-# QVM execution: native PPC JIT, DEFAULT since 2026-06-11 (all release and
-# test builds use it). Defines HAVE_VM_COMPILED in wii_platform.h AND sets
-# vm_*=2. Escape hatch: make WII_VM_NATIVE=0 dol builds the bytecode
-# interpreter (needs more hunk — big maps like q3dm11 may OOM there).
+# QVM execution: 1 = PPC JIT, 0 = bytecode interpreter, which needs more hunk (big maps
+# may OOM). The linked-in game code uses neither.
 WII_VM_NATIVE ?= 1
-# OA/TA QVMs use the interpreter: three resident JIT code buffers starve map loads.
-# TA's own modules are linked in natively (see WII_MODULE_RULES); only mod QVMs hit this.
+# OA/TA mod QVMs use the interpreter: three resident JIT code buffers starve map loads.
+# The stock game code is linked in natively (see WII_MODULE_RULES).
 ifeq ($(_OA),1)
   override WII_VM_NATIVE := 0
 endif
 ifeq ($(_TA),1)
   override WII_VM_NATIVE := 0
 endif
-# In-game framerate cap, DEFAULT 60 since 2026-06-11. Set 30 if 60 proves
-# unstable on a target machine: make WII_MAXFPS=30 dol. (Menus/loading always
-# run at 60 regardless — see CL_InMenu in common.c.) NOTE: com_maxfps is
-# CVAR_ARCHIVE — a saved q3config.cfg overrides this on boot.
+# In-game FPS cap; menus and loading always run at 60 (CL_InMenu in common.c).
+# com_maxfps is CVAR_ARCHIVE, so a saved q3config.cfg overrides this.
 WII_MAXFPS ?= 60
-# Renderer backend. Native GX (direct GX calls at the GL1 choke points) is the
-# DEFAULT as of Phase 7 (2026-06-10). Escape hatch for one release:
-# make WII_OPENGX=1 dol builds the legacy OpenGX (GL->GX translation) path;
-# WII_NATIVE_GX=0 is an equivalent override. Both paths share the build dirs —
-# `make clean` is required when switching (enforced by the backend stamp below).
+# Renderer: native GX by default; WII_OPENGX=1 (or WII_NATIVE_GX=0) builds legacy OpenGX.
+# Both share the build dirs, so run `make clean` when you switch (stamp-enforced below).
 WII_OPENGX ?= 0
 ifeq ($(WII_OPENGX),1)
   WII_NATIVE_GX := 0
 else
   WII_NATIVE_GX ?= 1
 endif
-# Optional: Phase-0 GP-bottleneck profiler on the OpenGX path. Logs GP
-# performance counters (xf_wait_out, fifo_req, etc.) to diag.txt to decide
-# whether native GX can raise FPS before any GX code is written. Requires a
-# debug build for wii_diag output: make WII_GX_PROFILE=1 debug. Default 0.
+# Optional OpenGX profiler: GP counters go to diag.txt, to see if the FIFO or the GPU
+# is the bottleneck. Needs a debug target.
 WII_GX_PROFILE ?= 0
+
+# Q3A, OA and TA link their game code natively. CLASSIC and Mod Selector run QVMs.
+WII_NATIVE_MODULES := $(if $(filter 1,$(_CLASSIC) $(_MODSEL)),0,1)
 
 ifeq ($(_TA),1)
   BUILD          := build_ta
-  GAMEMODE_FLAGS := -DSTANDALONETA -DWII_BASEGAME=\"baseq3\" -DWII_NATIVE_TA
+  GAMEMODE_FLAGS := -DSTANDALONETA -DWII_BASEGAME=\"baseq3\"
   DOL_DEST       := /apps/teamarena/boot.dol
   DOL_NOTE       := TA data: sd:/quake3/baseq3/pak*.pk3 + sd:/quake3/missionpack/pak*.pk3
 else ifeq ($(_OA),1)
@@ -141,13 +115,14 @@ else
   DOL_NOTE       :=
 endif
 
+ifeq ($(WII_NATIVE_MODULES),1)
+  GAMEMODE_FLAGS += -DWII_NATIVE_MODULES
+endif
+
 ifeq ($(_DEBUG),1)
   WII_DEBUG_FLAG := -DWII_DEBUG
 else
-  # Release: define NDEBUG so the standard C convention compiles OUT assert()
-  # and HUNK_DEBUG (q_shared.h gates both on !defined(NDEBUG)). Without this a
-  # "release" make dol still ships every assert() as a live abort() trap and a
-  # 24-byte hunkblock_t header on every hunk allocation. Matches upstream ioq3.
+  # Compiles out assert() and HUNK_DEBUG (24 bytes per hunk alloc), like upstream.
   WII_DEBUG_FLAG := -DNDEBUG
 endif
 
@@ -169,11 +144,8 @@ else
   WII_NATIVE_GX_FLAG :=
 endif
 
-# Backend stamp guard: the .o files do not depend on the Makefile, so switching
-# renderer backend without `make clean` would silently link a mixed-flag binary
-# (half native GX, half OpenGX). A stamp file in the build dir records which
-# backend it was compiled with; a mismatch aborts with a clean instruction.
-# Only checked for goals that actually compile into $(BUILD).
+# A stamp in the build dir records its renderer backend; a mismatch aborts, because a
+# switch without `make clean` would link a mixed binary.
 GX_BACKEND := $(if $(filter 1,$(WII_NATIVE_GX)),nativegx,opengx)
 ifneq ($(filter all dol,$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
   GX_BACKEND_STALE := $(filter-out $(BUILD)/.backend-$(GX_BACKEND),$(wildcard $(BUILD)/.backend-*))
@@ -220,9 +192,8 @@ OPENGX_LIB  := libs/opengx/lib
 WIIDRC_INC  := libs/wiidrc/include
 WIIDRC_LIB  := libs/wiidrc/lib
 
-# ioQuake3 sources are vendored under code/ — see legacy/apply_patches.sh for
-# the historical patch set if you need to regenerate the vendored tree from
-# a fresh upstream ioQ3 clone.
+# ioQuake3 sources are vendored under code/; legacy/apply_patches.sh holds the
+# historical patch set for a fresh upstream import.
 IOQ3_SRCS   := \
   code/qcommon/cmd.c \
   code/qcommon/cm_load.c \
@@ -429,17 +400,13 @@ ALL_SRCS     := $(WII_C_SRCS) $(WII_CPP_SRCS) $(IOQ3_SRCS) $(IOQ3_ZLIB_SRCS)
 OBJS := $(patsubst %.c,$(BUILD)/%.o,$(filter %.c,$(ALL_SRCS))) \
         $(patsubst %.cpp,$(BUILD)/%.o,$(filter %.cpp,$(ALL_SRCS)))
 
-# Header dependency tracking: -MMD in CFLAGS emits a .d next to each .o, so
-# editing any header (wii_platform.h is force-included everywhere) rebuilds
-# exactly the objects that use it. Without this, header edits silently
-# produced mixed binaries unless you remembered `make clean`.
+# -MMD emits a .d per .o, so a header edit (wii_platform.h is force-included)
+# rebuilds exactly the objects that use it.
 DEPS := $(OBJS:.o=.d)
 -include $(DEPS)
 
-# Flag-change tracking: the stamp file holds the current CFLAGS; the recipe
-# runs every invocation (phony prereq) but only rewrites the file — bumping
-# its mtime and invalidating every .o — when the flags actually differ.
-# Closes the other half of the "make clean is mandatory" trap.
+# The stamp holds the current CFLAGS and is rewritten only when they differ,
+# which rebuilds every .o after a flag change.
 CFLAGS_STAMP := $(BUILD)/.cflags-stamp
 .PHONY: cflags-stamp-force
 $(CFLAGS_STAMP): cflags-stamp-force
@@ -448,14 +415,16 @@ $(CFLAGS_STAMP): cflags-stamp-force
 $(OBJS): $(CFLAGS_STAMP)
 
 #---------------------------------------------------------------------------------
-# Team Arena native modules: cgame/qagame/ui as PPC objects linked into the DOL
-# (code/sys/wii_modules.c). Lists follow upstream cmake/missionpack.cmake.
+# Native cgame/qagame/ui: PPC objects linked into the DOL (code/sys/wii_modules.c).
+# Q3A and TA lists follow upstream cmake/; OA's follow its 0.8.8 gamecode Makefile.
 #---------------------------------------------------------------------------------
 WII_MODULE_OBJS :=
-ifeq ($(_TA),1)
+ifeq ($(WII_NATIVE_MODULES),1)
 MOD_DIR    := $(BUILD)/modules
 MOD_SHARED := code/qcommon/q_math.c code/qcommon/q_shared.c
 MOD_BG     := code/game/bg_misc.c code/game/bg_pmove.c code/game/bg_slidemove.c
+# The QVMs had a signed char; PPC GCC defaults to unsigned.
+MOD_FLAGS  := -fsigned-char
 
 qagame_SRCS := $(addprefix code/game/,g_main.c ai_chat.c ai_cmd.c ai_dmnet.c ai_dmq3.c \
   ai_main.c ai_team.c ai_vcmd.c g_active.c g_arenas.c g_bot.c g_client.c g_cmds.c \
@@ -463,12 +432,41 @@ qagame_SRCS := $(addprefix code/game/,g_main.c ai_chat.c ai_cmd.c ai_dmnet.c ai_
   g_svcmds.c g_target.c g_team.c g_trigger.c g_utils.c g_weapon.c g_syscalls.c) \
   $(MOD_BG) $(MOD_SHARED)
 cgame_SRCS := $(addprefix code/cgame/,cg_main.c cg_consolecmds.c cg_draw.c cg_drawtools.c \
-  cg_effects.c cg_ents.c cg_event.c cg_info.c cg_localents.c cg_marks.c cg_newdraw.c \
+  cg_effects.c cg_ents.c cg_event.c cg_info.c cg_localents.c cg_marks.c \
   cg_particles.c cg_players.c cg_playerstate.c cg_predict.c cg_scoreboard.c \
   cg_servercmds.c cg_snapshot.c cg_view.c cg_weapons.c cg_syscalls.c) \
-  code/ui/ui_shared.c $(MOD_BG) $(MOD_SHARED)
+  $(MOD_BG) $(MOD_SHARED)
+ui_SRCS := $(addprefix code/q3_ui/,ui_main.c ui_addbots.c ui_atoms.c ui_cdkey.c \
+  ui_cinematics.c ui_confirm.c ui_connect.c ui_controls2.c ui_credits.c ui_demo2.c \
+  ui_display.c ui_gameinfo.c ui_ingame.c ui_loadconfig.c ui_menu.c ui_mfield.c \
+  ui_mods.c ui_network.c ui_options.c ui_playermodel.c ui_players.c \
+  ui_playersettings.c ui_preferences.c ui_qmenu.c ui_removebots.c ui_saveconfig.c \
+  ui_serverinfo.c ui_servers2.c ui_setup.c ui_sound.c ui_sparena.c \
+  ui_specifyserver.c ui_splevel.c ui_sppostgame.c ui_spskill.c ui_startserver.c \
+  ui_team.c ui_teamorders.c ui_video.c) \
+  code/ui/ui_syscalls.c code/game/bg_misc.c $(MOD_SHARED)
+
+ifeq ($(_TA),1)
+MOD_FLAGS  := -DMISSIONPACK
+cgame_SRCS += code/cgame/cg_newdraw.c code/ui/ui_shared.c
 ui_SRCS := $(addprefix code/ui/,ui_main.c ui_atoms.c ui_gameinfo.c ui_players.c \
   ui_shared.c ui_syscalls.c) code/game/bg_misc.c $(MOD_SHARED)
+endif
+
+ifeq ($(_OA),1)
+# oa/ mirrors the code/ layout and has its own qcommon headers.
+# -fno-strict-aliasing comes from OA's own Makefile.
+MOD_FLAGS   += -fno-strict-aliasing
+qagame_SRCS := $(addprefix oa/,$(filter-out %/g_mem.c,$(qagame_SRCS))) \
+  $(addprefix oa/code/game/,bg_alloc.c g_admin.c g_cmds_ext.c g_fileops.c g_killspree.c \
+  g_playerstore.c g_svcmds_ext.c g_unlagged.c g_vote.c)
+cgame_SRCS  := $(addprefix oa/,$(filter-out %/cg_particles.c,$(cgame_SRCS))) \
+  $(addprefix oa/code/cgame/,cg_challenges.c cg_unlagged.c)
+ui_SRCS     := $(addprefix oa/,$(ui_SRCS)) $(addprefix oa/code/q3_ui/,ui_challenges.c \
+  ui_firstconnect.c ui_password.c ui_votemenu.c ui_votemenu_custom.c \
+  ui_votemenu_fraglimit.c ui_votemenu_gametype.c ui_votemenu_kick.c ui_votemenu_map.c \
+  ui_votemenu_timelimit.c)
+endif
 
 # Args: module, module define. Only the renamed entry points and the data/bss markers
 # stay global, so each module's q_shared, bg_misc and Com_Printf never clash in the link.
@@ -479,7 +477,7 @@ $$($(1)_OBJS): $$(CFLAGS_STAMP)
 $$(MOD_DIR)/$(1)/%.o: %.c
 	@mkdir -p $$(dir $$@)
 	@echo "CC [$(1)] $$<"
-	$$(CC) $$(CFLAGS) -fno-common -DMISSIONPACK -D$(2) -DvmMain=vmMain_$(1) \
+	$$(CC) $$(CFLAGS) -fno-common $$(MOD_FLAGS) -D$(2) -DvmMain=vmMain_$(1) \
 		-DdllEntry=dllEntry_$(1) -c $$< -o $$@
 
 $$(MOD_DIR)/$(1).o: $$($(1)_OBJS) code/sys/wii_module.ld
@@ -524,9 +522,8 @@ $(BUILD)/%.o: %.c
 	@echo "CC $<"
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Wii port layer — needs the network shim (via -DWII_INCLUDE_NET pulling in
-# code/sys/wii_net.h from wii_platform.h). One rule per port-layer dir so
-# vendored ioQ3 doesn't accidentally inherit it.
+# Port layer: -DWII_INCLUDE_NET pulls in code/sys/wii_net.h. One rule per dir, so
+# vendored ioQ3 never inherits it.
 $(BUILD)/code/audio/%.o: code/audio/%.c
 	@mkdir -p $(dir $@)
 	@echo "CC $<"
@@ -562,11 +559,8 @@ $(BUILD)/code/qcommon/common.o: code/qcommon/common.c
 	@echo "CC $< [wii-patched]"
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Bundled pk3 header for CLASSIC build — embedded verbatim as a C array.
-# Generated into $(BUILD)/ so each flavor gets its own copy path; the
-# -I$(BUILD) in CFLAGS makes the #include resolve without an absolute path.
-# Depends on the Makefile too: the generator recipe lives here, and a stale
-# header (e.g. old checksum symbol) otherwise survives generator changes.
+# CLASSIC embeds its pk3 as a C array in $(BUILD)/, found through -I$(BUILD).
+# It depends on the Makefile because the generator recipe lives here.
 $(BUILD)/zpack_classic_embedded.h: fixes/baseq3/zpack-classic.pk3 Makefile
 	@mkdir -p $(dir $@)
 	@echo "GEN $@"
@@ -578,9 +572,8 @@ else
 WII_MAIN_EXTRA_DEPS :=
 endif
 
-# net_ip.c and wii_main.c both inline wii_net.h; rebuild both when the shim changes.
-# Header deps now come from -MMD; the embedded-pk3 header stays an explicit
-# prerequisite because it must be *generated* before wii_main.c's first compile.
+# The embedded pk3 header must be generated before the first wii_main.c compile;
+# -MMD tracks the other headers.
 $(BUILD)/code/sys/wii_main.o: code/sys/wii_main.c $(WII_MAIN_EXTRA_DEPS)
 $(BUILD)/code/qcommon/net_ip.o: code/qcommon/net_ip.c
 	@mkdir -p $(dir $@)

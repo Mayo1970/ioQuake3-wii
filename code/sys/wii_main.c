@@ -439,9 +439,9 @@ int main(int argc, char *argv[])
     WII_DBG_PRINTF("[wii] Audio OK\n");
     boot_mark("Audio init done");
 
-    /* The -1 MB is JIT bump/mmap headroom. TA runs no JIT (native modules, interpreted
-       mod QVMs), so its hunk takes the whole bump. */
-#if defined(STANDALONETA) && !defined(WII_VM_NATIVE)
+    /* The -1 MB is JIT bump/mmap headroom. TA and OA run no JIT (native modules,
+       interpreted mod QVMs), so their hunk takes the whole bump. */
+#if (defined(STANDALONETA) || defined(STANDALONEOA)) && !defined(WII_VM_NATIVE)
     u32 hunk_mb = mem2_bump_mb;
 #else
     u32 hunk_mb = (mem2_bump_mb > 1) ? mem2_bump_mb - 1 : mem2_bump_mb;
@@ -490,8 +490,8 @@ int main(int argc, char *argv[])
         "+set timelimit 0 "
         "+set com_logfile 2 "
         /* vm_ui must be set before Com_Init; vm_cgame/vm_game set post-init in Wii_Input_SetCvars().
-           TA's 0 selects the linked-in modules (sys/wii_modules.c). */
-#if defined(WII_NATIVE_TA)
+           0 selects the linked-in modules (sys/wii_modules.c). */
+#if defined(WII_NATIVE_MODULES)
         "+set vm_ui 0"
 #elif defined(WII_VM_NATIVE)
         "+set vm_ui 2"

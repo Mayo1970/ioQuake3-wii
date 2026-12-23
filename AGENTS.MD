@@ -15,8 +15,8 @@ done before it is HW-confirmed.
 
 | Area | Status |
 |---|---|
-| Q3A (`make dol`) | Stable. Bot matches, big maps (JIT), mirrors, screenshots and repeated map changes HW-confirmed. |
-| Open Arena (`make oa`) | Works. QVMs always run in the interpreter. Less soak time than Q3A. |
+| Q3A (`make dol`) | Stable. Bot matches, big maps (JIT), mirrors, screenshots and repeated map changes HW-confirmed. Native game code: built, **not HW-confirmed**. |
+| Open Arena (`make oa`) | Works with interpreted QVMs. Native 0.8.8 game code: built, **not HW-confirmed**. |
 | Team Arena (`make ta`) | Works, HW-confirmed 2026-10-03: boot, gameplay, RoQ cinematics, pure online servers. Game code is linked into the DOL as native PPC. Included in future releases. |
 | CLASSIC (`make classic`) | Joins real Dreamcast protocol-43 servers, HW-confirmed 2026-07-02. Hosting for Dreamcast clients is unfinished. |
 | Mod Selector (`make modsel`) | Boot-time picker that sets `fs_game` to any `<dev>:/quake3/<mod>/` folder with a `.pk3`. It skips `baseq3`, `baseoa` and `missionpack` (`Wii_ScanModDirs`). |
@@ -48,7 +48,7 @@ done before it is HW-confirmed.
   51/53 (RAILTRAIL/BULLET order), shotgun `origin2` semantics, events 63+.
 - **The QVM interpreter has no `dataAlloc` bound** on scalar loads/stores
   (`vm_interpreted.c` masks with `dataMask` only). The JIT checks it. OA
-  release builds and TA mod QVMs run the interpreter.
+  and TA mod QVMs run the interpreter.
 - **Interlaced default video mode** can crop the top of the picture on some
   TVs (in the display's deinterlacer). Users pick 240p/264p at the boot
   prompt. An automatic switch to those modes was rejected: it halves the
@@ -116,7 +116,7 @@ config, `qkey` and log uses that root (`wii_dev_root`).
   - `sys/wii_sys.c`: `Sys_*`, `Wii_MEM2_Init`, `calloc`/`mmap` wrappers,
     sound shims (`S_Init`), `GLimp_*`.
   - `sys/wii_glimp.c`: GX/VI init, video modes, `Wii_GX_EndFrame`.
-  - `sys/wii_modules.c`, `sys/wii_module.ld`: TA native game modules.
+  - `sys/wii_modules.c`, `sys/wii_module.ld`: native game modules (Q3A, OA, TA).
   - `sys/wii_platform.h`: force-included in every TU. Wii sizing and
     identity overrides (integer literals, not strings).
   - `renderer/tr_gx*.c`, `tr_gx.h`: native GX backend. `renderer/qgl_wii.c`:
@@ -128,14 +128,17 @@ config, `qkey` and log uses that root (`wii_dev_root`).
   place. Edit directly; most Wii changes sit under `GEKKO`, `WII_*` or flavor
   `#ifdef`s.
 - `code/cgame/`, `code/game/`, `code/ui/` (missionpack UI): VM-side code.
-  Q3A, OA, CLASSIC and Mod Selector use only the headers; TA compiles the
-  code into the DOL. `ui/menudef.h` (repo root) is their `../../ui/` include.
+  TA compiles them into the DOL; Q3A compiles `cgame` and `game` plus
+  `code/q3_ui/` (unmodified upstream menu). CLASSIC and Mod Selector use only
+  the headers. `ui/menudef.h` (repo root) is their `../../ui/` include.
+- `oa/`: OpenArena 0.8.8 gamecode (`oa-0.8.8` branch of OpenArena/gamecode,
+  unmodified) with its own qcommon headers. Only OA's native modules use it.
 - `libs/opengx/`: prebuilt patched OpenGX for `WII_OPENGX=1`.
   `libs/wiidrc/`: Wii U GamePad library.
 - `fixes/baseq3/zpack-classic.pk3`: prebuilt CLASSIC QVMs and assets.
-- **Not in the repo:** `code/q3_ui/`, a QVM toolchain, game data. Changes to
-  `code/cgame`, `code/game` or `code/ui` reach TA directly. They reach other
-  flavors only through an external QVM rebuild and repack.
+- **Not in the repo:** a QVM toolchain, game data. Changes to `code/cgame` and
+  `code/game` reach Q3A and TA directly. They reach CLASSIC only through an
+  external QVM rebuild and repack.
 
 ---
 
@@ -145,22 +148,24 @@ config, `qkey` and log uses that root (`wii_dev_root`).
 reserves a bump region at its top. The hunk lives in the bump. Everything
 else comes from sbrk: free MEM1 after the DOL image, then MEM2 below the bump.
 
-| Region | Q3A, OA, CLASSIC, Mod Selector | TA |
-|---|---|---|
-| MEM2 bump | fixed 33 MB | `min(Arena2 - SBRK_RESERVE, 40 MB)`, `SBRK_RESERVE` = 27 MB |
-| Hunk (`hunk_mb`, `wii_main.c`) | bump - 1 MB = 32 MB | whole bump: 25 MB at 52 MB Arena2 |
-| sbrk in MEM2 | about 19 MB | 27 MB |
-| Zone | 8 MB, sbrk | 8 MB |
-| Sound pool (`com_soundMegs 2`) | about 6 MB, sbrk | about 6 MB |
-| Native game modules | none | about 8.4 MB static in MEM1 (mostly bss) |
-| FAT read cache | 512 KB (Q3A release), 128 KB (others) | 128 KB |
-| GX FIFO / XFBs / stack | 256 KB / 2 XFBs / 512 KB, MEM1 | same |
+| Region | CLASSIC, Mod Selector | Q3A | OA | TA |
+|---|---|---|---|---|
+| MEM2 bump | fixed 33 MB | fixed 29 MB | fixed 26 MB (+64 KB) | `min(Arena2 - SBRK_RESERVE, 40 MB)`, `SBRK_RESERVE` = 27 MB |
+| Hunk (`hunk_mb`, `wii_main.c`) | bump - 1 MB = 32 MB | bump - 1 MB = 28 MB | whole bump = 26 MB | whole bump: 25 MB at 52 MB Arena2 |
+| sbrk in MEM2 | about 19 MB | about 23 MB | about 26 MB | 27 MB |
+| Zone | 8 MB, sbrk | 8 MB | 8 MB | 8 MB |
+| Sound pool (`com_soundMegs 2`) | about 6 MB, sbrk | about 6 MB | about 6 MB | about 6 MB |
+| Native game modules (static MEM1, mostly bss) | none | about 4 MB | about 6.7 MB | about 8.4 MB |
+| FAT read cache | 128 KB | 512 KB (release), 128 KB (debug) | 128 KB | 128 KB |
+| GX FIFO / XFBs / stack | 256 KB / 2 XFBs / 512 KB, MEM1 | same | same | same |
 
 - Read `Wii_MEM2_Init` and `hunk_mb` in `wii_main.c` before you change any
   `*Megs` value or reserve.
 - **Don't move the non-TA arm onto the `SBRK_RESERVE` formula.** Tried
   2026-07-17: it broke CLASSIC on hardware, because the embedded zpack uses
-  memory before `Wii_MEM2_Init` runs. The fixed 33 MB is HW-proven.
+  memory before `Wii_MEM2_Init` runs. The fixed 33 MB is
+  HW-proven for CLASSIC and Mod Selector. Q3A's 29 and OA's 26 give sbrk back
+  the MEM1 their modules took; tune them from a debug `diag.txt`.
 - Never size the bump to all of Arena2 without a floor for sbrk (a fixed
   40 MB once crashed boot).
 - TA's 27 MB = 18 MB (zone, sound, overhead incl. Bluetooth/WPAD) + 9 MB for
@@ -196,27 +201,29 @@ else comes from sbrk: free MEM1 after the DOL image, then MEM2 below the bump.
   64 KB stack, not the power of 2. `dataMask` stays a power of 2. The JIT
   bounds-checks loads and stores against `dataAlloc` (`needsDataAllocCheck`);
   so do `VM_BlockCopy` and `VM_ArgPtr`.
-- **OA forces the interpreter:** three resident JIT code buffers for its
-  larger QVMs starve the map load.
-- **TA native modules** (`WII_NATIVE_TA`, set by `make ta`). The missionpack
-  cgame, qagame and ui compile to PPC with the engine's exact `CFLAGS` plus
-  `-fno-common -DMISSIONPACK -D<MOD> -DvmMain=vmMain_<mod>
+- **OA mod QVMs force the interpreter:** three resident JIT code buffers for
+  OA's larger QVMs starve the map load.
+- **Native modules** (`WII_NATIVE_MODULES`: Q3A, OA, TA; never CLASSIC or Mod
+  Selector). The stock cgame, qagame and ui compile to PPC with the engine's
+  exact `CFLAGS` plus `-fno-common $(MOD_FLAGS) -D<MOD> -DvmMain=vmMain_<mod>
   -DdllEntry=dllEntry_<mod>`. Each is `ld -r`-linked with
   `code/sys/wii_module.ld`; `objcopy -G` keeps only the entry points and the
   `.data`/`.bss` markers global. `wii_modules.c` restores pristine `.data` and
   zeroes `.bss` on every load.
+  - `MOD_FLAGS`: TA `-DMISSIONPACK`; Q3A `-fsigned-char` (as in a QVM); OA also
+    `-fno-strict-aliasing`.
   - Never give the modules struct-affecting defines the engine doesn't have.
     A previous (abandoned) Elite Force port died of that ABI class.
   - Undefined symbols left in the modules must be libc/libm only. Re-check
     with `nm -u` after a game-code sync.
-  - Selection: `vm_*` = 0 and `fs_game` = `missionpack`
-    (`Sys_WiiUseBuiltinModule`). `vm_*` 0 is set in the cmdline (`vm_ui`), in
+  - Selection: `vm_*` = 0 and the current game dir is the
+    stock one: `baseq3`, `baseoa` or `missionpack` (`Sys_WiiUseBuiltinModule`). `vm_*` 0 is set in the cmdline (`vm_ui`), in
     `Wii_Input_SetCvars()`, and in `Com_GameRestart` **after**
     `Com_ExecuteCfg` (a stale archived `1` would load the QVMs onto the hunk).
-  - Mods (`fs_game` other than `missionpack`) load their own QVMs through the
-    interpreter.
+  - Mods load their own QVMs: JIT on Q3A, interpreter on OA and TA.
   - Pure servers: native cgame/ui run only when `FS_WiiStockVM()` finds the
-    QVM in a stock missionpack pak; it marks that pak referenced so the `cp`
+    QVM in a matching stock pak (baseq3 pak6-8, OA `pak6-patch088`,
+    missionpack pak0-3); it marks that pak referenced so the `cp`
     check passes. qagame is never pure-checked.
   - No sandbox: a game-code bug is a DSI crash, not `ERR_DROP`.
 

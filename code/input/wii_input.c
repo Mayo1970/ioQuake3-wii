@@ -1521,8 +1521,8 @@ void Wii_Input_SetCvars(void)
     ir_pitchRange  = Cvar_Get("wii_ir_pitchrange",  "30",   CVAR_ARCHIVE);
 #endif
 
-    /* VM mode: 0=TA linked-in modules, 1=interpreter, 2=JIT. vm_ui also set in cmdline (CL_InitUI runs early). */
-#if defined(WII_NATIVE_TA)
+    /* VM mode: 0=linked-in modules, 1=interpreter, 2=JIT. vm_ui also set in cmdline (CL_InitUI runs early). */
+#if defined(WII_NATIVE_MODULES)
     Cvar_Set("vm_ui",    "0");
     Cvar_Set("vm_cgame", "0");
     Cvar_Set("vm_game",  "0");

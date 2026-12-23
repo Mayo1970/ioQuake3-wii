@@ -87,7 +87,7 @@ devkitPro MSYS2 shell.
 | Flag | Default | Description |
 |---|---|---|
 | `WII_MAXFPS=30` | `60` | Lower the in-game framerate cap if 60 FPS is unstable on a target console. Menus and loading run at 60 regardless. |
-| `WII_VM_NATIVE=0` | `1` | Use the bytecode interpreter instead of the native-PPC QVM JIT. The interpreter can need several more MB of hunk and may OOM on larger maps. OA and TA always use `0`. |
+| `WII_VM_NATIVE=0` | `1` | Use the bytecode interpreter instead of the native-PPC QVM JIT. The interpreter can need several more MB of hunk and may OOM on larger maps. OA and TA always use `0`. The built-in game code of Q3A, OA and TA uses neither. |
 | `WII_FSGAME=modname` | empty | Boot directly into a mod by setting `fs_game`. Superseded by `make modsel` for picking a mod at boot instead of build time. |
 | `WII_OPENGX=1` | `0` | Build the legacy OpenGX renderer instead of native GX. Run `make clean` before switching renderer backends. |
 | `WII_NATIVE_GX=0` | `1` | Equivalent OpenGX fallback override. Run `make clean` before switching. |
@@ -334,6 +334,15 @@ safely and has no effect.
 | ZR | Click |
 | D-pad | Arrow keys |
 
+## Native Game Code
+
+The Q3A, Open Arena and Team Arena builds compile their own game code (cgame,
+game and ui) to PowerPC and link it into the DOL, so the stock QVMs are not
+loaded. Open Arena uses the 0.8.8 game code. Mods still load their own QVMs.
+On a pure server, the built-in code runs only when the server uses matching
+stock QVMs (Q3A `pak6`-`pak8`, OA `pak6-patch088`, any stock Team Arena pak);
+otherwise the server's QVM loads. CLASSIC and Mod Selector always run QVMs.
+
 ## Team Arena Build
 
 `make ta` builds the Team Arena flavor. It needs `baseq3/` plus
@@ -379,22 +388,25 @@ reserves a bump region at its top for the hunk. Everything else comes from the
 normal sbrk heap: the MEM1 that the DOL image does not use, plus the MEM2
 below the bump.
 
-| Region | Q3A, OA, CLASSIC, Mod Selector | Team Arena | Location |
-|---|---:|---:|---|
-| MEM2 bump | 33 MB | `min(Arena2 - 27 MB, 40 MB)` | MEM2, top |
-| Hunk (`com_hunkMegs`) | 32 MB | 25 MB (at 52 MB Arena2) | MEM2 bump |
-| sbrk heap in MEM2 | about 19 MB (at 52 MB Arena2) | 27 MB | MEM2, below the bump |
-| Zone (`com_zoneMegs`) | 8 MB | 8 MB | sbrk |
-| Sound pool (`com_soundMegs 2`) | about 6 MB | about 6 MB | sbrk |
-| Native game code (cgame, game, ui) | none | about 8.4 MB | MEM1, DOL image |
-| SD/USB read cache | 512 KB (Q3A release), 128 KB (others) | 128 KB | sbrk |
-| GX FIFO | 256 KB | 256 KB | MEM1 |
-| Framebuffers | 2 XFBs | 2 XFBs | MEM1 |
-| Stack | 512 KB | 512 KB | MEM1 |
+| Region | CLASSIC, Mod Selector | Q3A | Open Arena | Team Arena | Location |
+|---|---:|---:|---:|---:|---|
+| MEM2 bump | 33 MB | 29 MB | 26 MB | `min(Arena2 - 27 MB, 40 MB)` | MEM2, top |
+| Hunk (`com_hunkMegs`) | 32 MB | 28 MB | 26 MB | 25 MB (at 52 MB Arena2) | MEM2 bump |
+| sbrk heap in MEM2 | about 19 MB (at 52 MB Arena2) | about 23 MB | about 26 MB | 27 MB | MEM2, below the bump |
+| Zone (`com_zoneMegs`) | 8 MB | 8 MB | 8 MB | 8 MB | sbrk |
+| Sound pool (`com_soundMegs 2`) | about 6 MB | about 6 MB | about 6 MB | about 6 MB | sbrk |
+| Native game code (cgame, game, ui) | none | about 4 MB | about 6.7 MB | about 8.4 MB | MEM1, DOL image |
+| SD/USB read cache | 128 KB | 512 KB (release), 128 KB (debug) | 128 KB | 128 KB | sbrk |
+| GX FIFO | 256 KB | 256 KB | 256 KB | 256 KB | MEM1 |
+| Framebuffers | 2 XFBs | 2 XFBs | 2 XFBs | 2 XFBs | MEM1 |
+| Stack | 512 KB | 512 KB | 512 KB | 512 KB | MEM1 |
 
-- **Non-TA builds** use a fixed 33 MB bump (less only if Arena2 is smaller).
-  The hunk gets the bump minus 1 MB; that 1 MB is headroom for JIT code
-  buffers.
+- **CLASSIC and Mod Selector** use a fixed 33 MB bump, **Q3A** 29 MB (less only
+  if Arena2 is smaller). The hunk gets the bump minus 1 MB; that 1 MB is
+  headroom for JIT code buffers.
+- **Open Arena** uses a fixed 26 MB bump. It runs no JIT, so the hunk gets all
+  of it. The smaller Q3A and OA bumps replace the MEM1 that their native game
+  code takes.
 - **Team Arena** keeps 27 MB of MEM2 for sbrk: 18 MB for zone, sound and
   overhead such as Bluetooth/WPAD, plus 9 MB to replace the MEM1 that its
   native game code takes. It runs no JIT, so the hunk gets the whole bump.
@@ -408,22 +420,23 @@ below the bump.
 Large `calloc` requests (16 MB or more) are served from the MEM2 bump; this
 is how the hunk lands there. Smaller heap allocations stay in sbrk.
 
-Q3A, CLASSIC and Mod Selector run QVMs with the native-PPC JIT
+CLASSIC, Mod Selector and Q3A mods run QVMs with the native-PPC JIT
 (`WII_VM_NATIVE=1`). The compiled code lives in the MEM2 bump through tracked
 `mmap`/`munmap` reuse slots, not on the hunk, so large maps that run out of
 hunk under the interpreter still load. The JIT adds a short compile stall at
-each map load and does not improve framerate. Open Arena always uses the
-interpreter: three resident JIT code buffers for its larger QVMs leave too
-little memory at map load. Team Arena runs its own game code natively and
-interprets only mod QVMs.
+each map load and does not improve framerate. Open Arena and Team
+Arena mods use the interpreter: three resident JIT code buffers for their
+larger QVMs leave too little memory at map load.
 
 ## Code Layout
 
 - `code/sys/`, `code/audio/`, `code/input/`, `code/renderer/`: Wii port layer
 - `code/qcommon/`, `code/client/`, `code/server/`, `code/botlib/`: vendored and patched ioQ3 engine code
 - `code/renderergl1/`, `code/renderercommon/`: renderer frontend shared with the Wii backends
-- `code/cgame/`, `code/game/`, `code/ui/`: VM-side source. Q3A, OA, CLASSIC and Mod Selector builds use only the headers; their QVM bytecode comes from the `.pk3` files. The TA build compiles this code to PowerPC and links it into the DOL
-- `code/sys/wii_modules.c`, `code/sys/wii_module.ld`: TA native game module loader and link script
+- `code/cgame/`, `code/game/`, `code/ui/`: VM-side source. The TA build compiles all of it to PowerPC and links it into the DOL; Q3A does the same with `cgame`, `game` and `code/q3_ui/`. CLASSIC and Mod Selector use only the headers
+- `code/q3_ui/`: upstream ioQ3 baseq3 menu, for the Q3A build
+- `oa/`: OpenArena 0.8.8 game code, for the OA build
+- `code/sys/wii_modules.c`, `code/sys/wii_module.ld`: native game module loader and link script
 - `ui/menudef.h`: menu definitions header shared by the game code
 - `code/sys/wii_platform.h`: force-included before every translation unit for Wii platform identity and memory/network tuning
 - `libs/opengx/`: prebuilt patched OpenGX library and headers for the fallback renderer
@@ -459,6 +472,7 @@ interprets only mod QVMs.
 ## Credits
 
 - **[ioQuake3](https://github.com/ioquake/ioq3)** — the upstream engine this port is based on.
+- **[OpenArena gamecode](https://github.com/OpenArena/gamecode)** — the 0.8.8 game code linked into the OA build.
 - **[devkitPro](https://devkitpro.org/)** — the devkitPPC toolchain and libogc runtime library this port builds and runs against.
 - **[OpenGX](https://github.com/devkitPro/opengx)** — the GL-to-GX translation layer used by the `WII_OPENGX=1` fallback renderer (patched in-tree, see `libs/opengx/`).
 - **[libwiidrc](https://github.com/FIX94/libwiidrc)** — Wii U GamePad (DRC) input support on vWii (`libs/wiidrc/`).

@@ -634,8 +634,8 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 	Q_strncpyz(vm->name, module, sizeof(vm->name));
 
-#ifdef WII_NATIVE_TA
-	// The missionpack modules are linked into the TA DOL (sys/wii_modules.c).
+#ifdef WII_NATIVE_MODULES
+	// The stock game modules are linked into the DOL (sys/wii_modules.c).
 	if(interpret == VMI_NATIVE && Sys_WiiUseBuiltinModule(module))
 	{
 		vm->dllHandle = Sys_LoadGameDll(module, &vm->entryPoint, VM_DllSyscall);

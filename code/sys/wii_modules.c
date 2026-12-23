@@ -1,6 +1,6 @@
-/* Team Arena's cgame, qagame and ui, linked into the DOL by the Makefile (WII_NATIVE_TA).
+/* The flavor's stock cgame, qagame and ui, linked into the DOL by the Makefile.
    Mods and non-stock pure-server QVMs still go through the interpreter. */
-#if defined(WII_NATIVE_TA)
+#if defined(WII_NATIVE_MODULES)
 
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
@@ -59,11 +59,18 @@ static wiiModule_t *Sys_WiiFindModule(const char *name)
 	return NULL;
 }
 
+/* Only the stock game uses the linked-in modules; mods keep loading their own QVMs. */
+#ifdef STANDALONETA
+#define WII_MODULE_GAME BASETA
+#else
+#define WII_MODULE_GAME BASEGAME
+#endif
+
 qboolean Sys_WiiUseBuiltinModule(const char *name)
 {
 	wiiModule_t *module = Sys_WiiFindModule(name);
 
-	return module && !module->failed && !Q_stricmp(FS_GetCurrentGameDir(), BASETA);
+	return module && !module->failed && !Q_stricmp(FS_GetCurrentGameDir(), WII_MODULE_GAME);
 }
 
 /* A QVM starts from fresh globals; restore .data and zero .bss to match. */
@@ -127,8 +134,8 @@ void Sys_UnloadDll(void *handle)
 		module->active = qfalse;
 }
 
-#else  /* !WII_NATIVE_TA */
+#else  /* !WII_NATIVE_MODULES */
 
 typedef int wii_modules_placeholder;
 
-#endif /* WII_NATIVE_TA */
+#endif /* WII_NATIVE_MODULES */

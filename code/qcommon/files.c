@@ -1480,14 +1480,25 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 	return -1;
 }
 
-#ifdef WII_NATIVE_TA
-// missionpack/pak0-pak3; missionpak_checksums is compiled out under STANDALONE.
-static const unsigned int wii_missionpak_checksums[] =
+#ifdef WII_NATIVE_MODULES
+// Paks whose QVMs match the linked-in modules.
+static const unsigned int wii_stockVMPaks[] =
 {
+#if defined(STANDALONETA)
+	// missionpack/pak0-pak3
 	2430342401u,
 	511014160u,
 	2662638993u,
 	1438664554u
+#elif defined(STANDALONEOA)
+	// baseoa/pak6-patch088: older OA paks hold a different game version
+	3601704695u
+#else
+	// baseq3/pak6-pak8: older QVMs predate the current playerstate and event layout
+	3709064859u,
+	908855077u,
+	977125798u
+#endif
 };
 
 /* Pure servers check the cgame/ui pak refs. A stock QVM pak gets them without a load,
@@ -1506,9 +1517,9 @@ qboolean FS_WiiStockVM(const char *name)
 		   FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) <= 0)
 			continue;
 
-		for(i = 0; i < ARRAY_LEN(wii_missionpak_checksums); i++)
+		for(i = 0; i < ARRAY_LEN(wii_stockVMPaks); i++)
 		{
-			if(search->pack->checksum == wii_missionpak_checksums[i])
+			if(search->pack->checksum == wii_stockVMPaks[i])
 			{
 				search->pack->referenced |= FS_GENERAL_REF |
 					(!Q_stricmp(name, "cgame") ? FS_CGAME_REF : FS_UI_REF);
