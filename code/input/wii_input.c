@@ -216,7 +216,7 @@ static int            s_active_ctrl_type = -1;
 static qboolean       s_kb_inited        = qfalse;
 static qboolean       s_mouse_inited     = qfalse;
 
-/* Raw bind-capture layer (menus only, see CLAUDE.md): holding the modifier emits in-game JOY
+/* Raw bind-capture layer (menus only, see AGENTS.MD): holding the modifier emits in-game JOY
  * codes so the Controls menu can bind pad buttons. Modifier codes avoid ENTER-like K_JOY1-4. */
 static qboolean       s_menu_raw      = qfalse; /* modifier held in a menu */
 static qboolean       s_menu_mod_used = qfalse; /* other button seen during hold */

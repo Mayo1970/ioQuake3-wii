@@ -76,19 +76,6 @@ static void CG_ParseScores( void ) {
 	cg.teamScores[0] = atoi( CG_Argv( 2 ) );
 	cg.teamScores[1] = atoi( CG_Argv( 3 ) );
 
-#ifdef CLASSIC
-	// Proto-43 servers (Dreamcast, Q3 1.16n) emit only 6 fields per player
-	// (client score ping time scoreFlags powerups); modern Q3 and our own
-	// qagame emit 14 (the extra 8 are award/medal counts). Reading 14 against a
-	// 6-field string makes player N's "client" land on player N+1's ping, e.g.
-	// "Bad score->client: 51". Detect the real stride from the arg count so we
-	// parse both old servers and our own listen server correctly.
-	if ( cg.numScores > 0 ) {
-		int per = ( trap_Argc() - 4 ) / cg.numScores;
-		if ( per == 6 || per == 14 )
-			stride = per;
-	}
-#endif
 
 	memset( cg.scores, 0, sizeof( cg.scores ) );
 	for ( i = 0 ; i < cg.numScores ; i++ ) {

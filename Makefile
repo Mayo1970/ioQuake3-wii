@@ -22,8 +22,11 @@ oa:
 ta:
 	@$(MAKE) _TA=1 dol
 
+# The Dreamcast version has its own engine copy and Makefile in dreamcast/.
 classic:
-	@$(MAKE) _CLASSIC=1 dol
+	@$(MAKE) -C dreamcast
+	@echo "Done! Copy build_classic/boot.dol to your SD card as /apps/ioquake3-classic/boot.dol"
+	@echo "Classic data: sd:/quake3/dcq3, made from a US Dreamcast disc with dreamcast/code/dc/tools/dc_extract.py"
 
 modsel:
 	@$(MAKE) _MODSEL=1 dol
@@ -32,7 +35,7 @@ debug:
 	@$(MAKE) _DEBUG=1 dol
 
 classic-debug:
-	@$(MAKE) _CLASSIC=1 _DEBUG=1 dol
+	@$(MAKE) -C dreamcast DEBUG=1
 
 modsel-debug:
 	@$(MAKE) _MODSEL=1 _DEBUG=1 dol
@@ -47,14 +50,13 @@ all-flavors:
 	@$(MAKE) dol
 	@$(MAKE) _OA=1 dol
 	@$(MAKE) _TA=1 dol
-	@$(MAKE) _CLASSIC=1 dol
+	@$(MAKE) classic
 
 #---------------------------------------------------------------------------------
 # Internal build configuration (set by the phony targets above)
 #---------------------------------------------------------------------------------
 _OA      ?= 0
 _TA      ?= 0
-_CLASSIC ?= 0
 _MODSEL  ?= 0
 _DEBUG   ?= 0
 # Optional: boot directly into a mod. e.g. make WII_FSGAME=missionpack dol
@@ -85,8 +87,8 @@ endif
 # is the bottleneck. Needs a debug target.
 WII_GX_PROFILE ?= 0
 
-# Q3A, OA and TA link their game code natively. CLASSIC and Mod Selector run QVMs.
-WII_NATIVE_MODULES := $(if $(filter 1,$(_CLASSIC) $(_MODSEL)),0,1)
+# Q3A, OA and TA link their game code natively. Mod Selector runs QVMs.
+WII_NATIVE_MODULES := $(if $(filter 1,$(_MODSEL)),0,1)
 
 ifeq ($(_TA),1)
   BUILD          := build_ta
@@ -98,11 +100,6 @@ else ifeq ($(_OA),1)
   GAMEMODE_FLAGS := -DSTANDALONEOA -DWII_BASEGAME=\"baseoa\" -DMASTER_SERVER_NAME=\"dpmaster.deathmask.net\"
   DOL_DEST       := /apps/openarena/boot.dol
   DOL_NOTE       := OA data: sd:/quake3/baseoa/pak*.pk3
-else ifeq ($(_CLASSIC),1)
-  BUILD          := build_classic
-  GAMEMODE_FLAGS := -DWII_BASEGAME=\"baseq3\" -DCLASSIC -DLEGACY_PROTOCOL -DPROTOCOL_VERSION=43
-  DOL_DEST       := /apps/ioquake3-classic/boot.dol
-  DOL_NOTE       := Classic data: sd:/quake3/baseq3/pak0-pak2.pk3 + zpack-classic.pk3
 else ifeq ($(_MODSEL),1)
   BUILD          := build_modsel
   GAMEMODE_FLAGS := -DWII_BASEGAME=\"baseq3\" -DWII_MODSELECT=1
@@ -377,8 +374,7 @@ CFLAGS  = $(MACHDEP) \
           -Icode/botlib \
           -I$(LIBOGC_INC) \
           -DOPENGX_AVAILABLE -I$(OPENGX_INC) \
-          -I$(WIIDRC_INC) \
-          -I$(BUILD)
+          -I$(WIIDRC_INC)
 
 CXXFLAGS = $(CFLAGS)
 
@@ -559,22 +555,6 @@ $(BUILD)/code/qcommon/common.o: code/qcommon/common.c
 	@echo "CC $< [wii-patched]"
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# CLASSIC embeds its pk3 as a C array in $(BUILD)/, found through -I$(BUILD).
-# It depends on the Makefile because the generator recipe lives here.
-$(BUILD)/zpack_classic_embedded.h: fixes/baseq3/zpack-classic.pk3 Makefile
-	@mkdir -p $(dir $@)
-	@echo "GEN $@"
-	@python3 -c "import sys, zlib; d=open(sys.argv[1],'rb').read(); n=sys.argv[2]; print('static const unsigned char '+n+'[] = {'+','.join(str(b) for b in d)+'};'); print('static const unsigned int '+n+'_len = '+str(len(d))+';'); print('static const unsigned int '+n+'_crc = '+str(zlib.crc32(d) & 0xffffffff)+'u;')" fixes/baseq3/zpack-classic.pk3 zpack_classic_data > $@
-
-ifeq ($(_CLASSIC),1)
-WII_MAIN_EXTRA_DEPS := $(BUILD)/zpack_classic_embedded.h
-else
-WII_MAIN_EXTRA_DEPS :=
-endif
-
-# The embedded pk3 header must be generated before the first wii_main.c compile;
-# -MMD tracks the other headers.
-$(BUILD)/code/sys/wii_main.o: code/sys/wii_main.c $(WII_MAIN_EXTRA_DEPS)
 $(BUILD)/code/qcommon/net_ip.o: code/qcommon/net_ip.c
 	@mkdir -p $(dir $@)
 	@echo "CC $<"

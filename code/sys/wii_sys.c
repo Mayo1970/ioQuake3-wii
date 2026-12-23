@@ -732,8 +732,7 @@ u32 Wii_MEM2_Init(void)
     u32 bump  = (total > SBRK_RESERVE) ? total - SBRK_RESERVE : 0;
     if (bump > MEM2_BUMP_MAX) bump = MEM2_BUMP_MAX;
 #else
-    /* Fixed size - don't unify onto TA's SBRK_RESERVE formula, it broke
-       CLASSIC on real HW (its embedded zpack eats memory before this runs). */
+    /* Fixed, HW-proven size. TA's SBRK_RESERVE formula can leave the hunk too small here. */
     u32 bump  = (total >= MEM2_BUMP_SIZE) ? MEM2_BUMP_SIZE : total;
 #endif
 

@@ -71,17 +71,6 @@ void DeathmatchScoreboardMessage( gentity_t *ent ) {
 		}
 		perfect = ( cl->ps.persistant[PERS_RANK] == 0 && cl->ps.persistant[PERS_KILLED] == 0 ) ? 1 : 0;
 
-#ifdef CLASSIC
-		// Retail 1.16n "scores" is 6 fields per player (client score ping
-		// time scoreFlags powerups) — proto-43 peers (Dreamcast, Q3 1.16n)
-		// parse exactly that.  Our cgame's CG_ParseScores stride-detects
-		// 6 vs 14, so it reads either form.
-		(void)accuracy; (void)perfect;
-		Com_sprintf (entry, sizeof(entry),
-			" %i %i %i %i %i %i", level.sortedClients[i],
-			cl->ps.persistant[PERS_SCORE], ping, (level.time - cl->pers.enterTime)/60000,
-			scoreFlags, g_entities[level.sortedClients[i]].s.powerups);
-#else
 		Com_sprintf (entry, sizeof(entry),
 			" %i %i %i %i %i %i %i %i %i %i %i %i %i %i", level.sortedClients[i],
 			cl->ps.persistant[PERS_SCORE], ping, (level.time - cl->pers.enterTime)/60000,
@@ -93,7 +82,6 @@ void DeathmatchScoreboardMessage( gentity_t *ent ) {
 			cl->ps.persistant[PERS_ASSIST_COUNT],
 			perfect,
 			cl->ps.persistant[PERS_CAPTURES]);
-#endif
 		j = strlen(entry);
 		if (stringlength + j >= sizeof(string))
 			break;
@@ -311,7 +299,6 @@ void Cmd_Give_f (gentity_t *ent)
 		ent->client->ps.persistant[PERS_GAUNTLET_FRAG_COUNT]++;
 		return;
 	}
-#ifndef CLASSIC
 	if (Q_stricmp(name, "defend") == 0) {
 		ent->client->ps.persistant[PERS_DEFEND_COUNT]++;
 		return;
@@ -320,7 +307,6 @@ void Cmd_Give_f (gentity_t *ent)
 		ent->client->ps.persistant[PERS_ASSIST_COUNT]++;
 		return;
 	}
-#endif
 
 	// spawn a specific item right on the player
 	if ( !give_all ) {

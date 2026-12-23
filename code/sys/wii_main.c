@@ -15,10 +15,6 @@ void *__ppc_main_sp __attribute__((section(".sdata"))) = &s_mainStack[sizeof(s_m
 #include <sys/stat.h>
 #include <dirent.h>
 
-#ifdef CLASSIC
-#include "zpack_classic_embedded.h"
-#include "zlib.h"   /* crc32() for the extraction gate */
-#endif
 
 #include "qcommon/q_shared.h"
 #include "qcommon/qcommon.h"
@@ -65,9 +61,9 @@ static void Wii_InitConsole(void)
 }
 
 /* 16 pages (512 KB) FAT cache for Q3A release only; 4 pages (128 KB)
-   elsewhere. CLASSIC stays at 4 - its embedded zpack is already memory-tight. */
+   elsewhere. */
 #if defined(STANDALONETA) || defined(WII_MODSELECT) || defined(STANDALONEOA) || \
-    defined(WII_DEBUG) || defined(CLASSIC)
+    defined(WII_DEBUG)
 #define WII_FAT_CACHE_PAGES 4
 #else
 #define WII_FAT_CACHE_PAGES 16
@@ -187,8 +183,7 @@ static qboolean Wii_DirHasPak(const char *dirpath)
         size_t len = strlen(de->d_name);
         if (len < 5) continue; /* shortest possible "X.pk3" */
         if (Q_stricmp(de->d_name + len - 4, ".pk3") != 0) continue;
-        /* Belt-and-suspenders: a card shared with a CLASSIC install could have
-           this sitting in a mod folder. No real mod pak is ever named this. */
+        /* The pak of the retired CLASSIC build, not a mod. */
         if (Q_stricmp(de->d_name, "zpack-classic.pk3") == 0) continue;
         found = qtrue;
         break;
@@ -213,6 +208,8 @@ static int Wii_ScanModDirs(char names[][MAX_QPATH], int maxNames)
         if (Q_stricmp(de->d_name, "baseoa") == 0) continue;
         /* Team Arena has its own build (native modules); its QVMs don't fit in memory here. */
         if (Q_stricmp(de->d_name, "missionpack") == 0) continue;
+        /* Data of the CLASSIC build, not a mod. */
+        if (Q_stricmp(de->d_name, "dcq3") == 0) continue;
 
         snprintf(full, sizeof(full), "%s/%s", wii_dev_root, de->d_name);
         if (stat(full, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
@@ -307,48 +304,6 @@ static void Wii_VideoModeBootPrompt(void)
 
 extern u32 Wii_MEM2_Init(void);
 
-#ifdef CLASSIC
-static void Wii_ExtractBundledZpackClassic(void)
-{
-    char destdir[72], destpath[88];
-    snprintf(destdir,  sizeof(destdir),  "%s/baseq3",              wii_dev_root);
-    snprintf(destpath, sizeof(destpath), "%s/zpack-classic.pk3",   destdir);
-
-    /* Skip only on an exact match: same size (a longer file with a matching
-       prefix is still stale) and same CRC32. */
-    FILE *ef = fopen(destpath, "rb");
-    if (ef) {
-        long fsz = (fseek(ef, 0, SEEK_END) == 0) ? ftell(ef) : -1;
-        if (fsz == (long)zpack_classic_data_len) {
-            rewind(ef);
-            /* Stream the CRC in 32 KB chunks - no need to hold the whole
-               ~420 KB pak in memory just to hash it. */
-            static unsigned char chunk[32 * 1024];
-            uLong crc = crc32(0L, Z_NULL, 0);
-            size_t total = 0, n;
-            while ((n = fread(chunk, 1, sizeof(chunk), ef)) > 0) {
-                crc = crc32(crc, chunk, (uInt)n);
-                total += n;
-            }
-            if (total == zpack_classic_data_len && crc == zpack_classic_data_crc) {
-                fclose(ef);
-                return;
-            }
-        }
-        fclose(ef);
-    }
-
-    mkdir(destdir, 0755);
-    FILE *f = fopen(destpath, "wb");
-    if (!f) { printf("[wii] CLASSIC: cannot write %s\n", destpath); return; }
-    size_t wr = fwrite(zpack_classic_data, 1, zpack_classic_data_len, f);
-    if (fclose(f) != 0 || wr != zpack_classic_data_len)
-        printf("[wii] CLASSIC: short write on %s (SD full/removed?) — "
-               "pk3 is incomplete, will re-extract next boot\n", destpath);
-    else
-        printf("[wii] CLASSIC: extracted zpack-classic.pk3\n");
-}
-#endif
 
 /* IOS callback context: never exit() here (blocking hazard, and it skips IN_Shutdown's
    binding save). Latch a flag like HOME; the main loop consumes it. */
@@ -392,9 +347,6 @@ int main(int argc, char *argv[])
         while (1) VIDEO_WaitVSync();
     }
 
-#ifdef CLASSIC
-    Wii_ExtractBundledZpackClassic();
-#endif
 
 #ifdef WII_DEBUG
     { char p[64]; snprintf(p, sizeof(p), "%s/boot.txt", wii_dev_root); FILE *f = fopen(p, "w"); if (f) fclose(f); }
@@ -462,7 +414,7 @@ int main(int argc, char *argv[])
         "+set r_mode -1 "
         "+set r_picmip 1 "
         /* Keep the "r_dynamic" typo - the real cvar hard-crashes release
-           builds (debug boots fine, unhelpfully). See CLAUDE.md before touching this. */
+           builds (debug boots fine, unhelpfully). See AGENTS.MD before touching this. */
         "+set r_dynamic 0 "
         "+set r_flares 0 "
         "+set r_fastsky 0 "

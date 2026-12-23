@@ -1,0 +1,40 @@
+name: Build ioQuake3 (Wii)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  wii:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:20261102
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ioQuake3-Wii,       target: dol,     dir: build }
+          - { name: OpenArena-Wii,      target: oa,      dir: build_oa }
+          - { name: ioQuake3-TeamArena, target: ta,      dir: build_ta }
+          - { name: ioQuake3-Classic,   target: classic, dir: build_classic }
+          - { name: ioQuake3-ModSel,    target: modsel,  dir: build_modsel }
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build boot.dol
+        run: |
+          # Prepend devkitPPC tools explicitly so the image's default PATH cannot shadow them
+          export PATH=/opt/devkitpro/devkitPPC/bin:/opt/devkitpro/tools/bin:$PATH
+          make ${{ matrix.target }} -j$(nproc)
+
+      - name: Upload boot.dol
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.dir }}/boot.dol
+          if-no-files-found: error

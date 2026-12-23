@@ -150,12 +150,9 @@ CL_Netchan_Transmit
 ================
 */
 void CL_Netchan_Transmit( netchan_t *chan, msg_t* msg ) {
-#ifdef CLASSIC
-	if(!chan->compat)
-#endif
 	MSG_WriteByte( msg, clc_EOF );
 
-#if defined(LEGACY_PROTOCOL) && !defined(CLASSIC)
+#ifdef LEGACY_PROTOCOL
 	if(chan->compat)
 		CL_Netchan_Encode(msg);
 #endif
@@ -181,7 +178,7 @@ qboolean CL_Netchan_Process( netchan_t *chan, msg_t *msg ) {
 	if (!ret)
 		return qfalse;
 
-#if defined(LEGACY_PROTOCOL) && !defined(CLASSIC)
+#ifdef LEGACY_PROTOCOL
 	if(chan->compat)
 		CL_Netchan_Decode(msg);
 #endif

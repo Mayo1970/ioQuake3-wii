@@ -93,10 +93,6 @@ int		MSG_LookaheadByte (msg_t *msg);
 
 void MSG_WriteDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
 void MSG_ReadDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
-#ifdef CLASSIC
-void MSG_WriteDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to );
-void MSG_ReadDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to );
-#endif
 
 void MSG_WriteDeltaEntity( msg_t *msg, struct entityState_s *from, struct entityState_s *to
 						   , qboolean force );
@@ -106,14 +102,6 @@ void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to,
 void MSG_WriteDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct playerState_s *to );
 void MSG_ReadDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct playerState_s *to );
 
-#ifdef CLASSIC
-// Proto-43 <-> modern event translation (client: retail->modern; server: modern->retail).
-int Classic_EventToModern( int ev );
-int Classic_EventFieldToModern( int field );
-void Classic_TranslateEntityToModern( struct entityState_s *s );
-void Classic_TranslateEntityToRetail( struct entityState_s *s );
-void Classic_TranslatePlayerstateToRetail( struct playerState_s *ps );
-#endif
 
 void MSG_ReportChangeVectors_f( void );
 
@@ -267,14 +255,9 @@ PROTOCOL
 ==============================================================
 */
 
-#ifdef CLASSIC
-#define	PROTOCOL_VERSION	43
-#define PROTOCOL_LEGACY_VERSION	43
-#else
 #define	PROTOCOL_VERSION	71
 #define PROTOCOL_LEGACY_VERSION	68
 // 1.31 - 67
-#endif
 
 // maintain a list of compatible protocols for demo playing
 // NOTE: that stuff only works with two digits protocols
@@ -292,9 +275,6 @@ extern int demo_protocols[];
   #ifdef STANDALONEOA
     #define AUTHORIZE_SERVER_NAME	"dpmaster.deathmask.net"
     #define PROTOCOL_LEGACY_VERSION	71
-  #elif defined(CLASSIC)
-    /* Primary protocol IS 43; legacy version matches so clc.compat fires automatically. */
-    #define PROTOCOL_LEGACY_VERSION	43
   #endif
   #ifndef AUTHORIZE_SERVER_NAME
     #define	AUTHORIZE_SERVER_NAME	"authorize.quake3arena.com"
