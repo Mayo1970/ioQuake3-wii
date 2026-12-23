@@ -1,6 +1,9 @@
 # Build artifacts
 build/
+build_oa/
+build_ta/
 build_classic/
+build_modsel/
 *.o
 *.d
 *.a
